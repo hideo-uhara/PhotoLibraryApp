@@ -49,6 +49,7 @@ class ImageTableCellView: NSTableCellView {
 class ViewController: NSViewController {
 	var imageSize: CGFloat = 64.0
 	var phAssetItemList: [PHAssetItem] = []
+	var changeDetailsToken: NotificationCenter.ObservationToken! = nil
 	
 	@IBOutlet var tableView: NSTableView!
 	
@@ -56,8 +57,6 @@ class ViewController: NSViewController {
 		#if DEBUG
 		//NSLog("[D]ViewController:deinit")
 		#endif
-		
-		NotificationCenter.default.removeObserver(self, name: PhotoLibraryApp.PhotoLibraryDidChangeNotification, object: nil)
 	}
 	
 	override func viewDidLoad() {
@@ -76,9 +75,73 @@ class ViewController: NSViewController {
 		imageColumn.maxWidth = imageColumn.minWidth
 		self.tableView.sizeToFit()
 		
-		
 		// フォトライブラリ変更通知検知開始
-		NotificationCenter.default.addObserver(self, selector: #selector(photoLibraryDidChange), name: PhotoLibraryApp.PhotoLibraryDidChangeNotification, object: nil)
+		self.changeDetailsToken = NotificationCenter.default.addObserver(for: ChangeDetailsMessage.self) { message in
+			
+			self.tableView.beginUpdates()
+			
+			// 削除された写真のAsset反映
+			for_removed: for removedAsset: PHAsset in message.changeDetails.removedObjects {
+				#if DEBUG
+				NSLog("removed \(removedAsset.localIdentifier)")
+				#endif
+				
+				for i: Int in 0..<self.phAssetItemList.count {
+					let phAssetItem: PHAssetItem = self.phAssetItemList[i]
+					
+					if phAssetItem.phAsset.localIdentifier == removedAsset.localIdentifier {
+						self.phAssetItemList.remove(at: i)
+						self.tableView.removeRows(at: IndexSet(integer: i), withAnimation: .slideUp)
+						
+						continue for_removed
+					}
+				}
+			}
+			
+			// 追加された写真のAsset反映
+			for_inserted: for insertedAsset: PHAsset in message.changeDetails.insertedObjects {
+				#if DEBUG
+				NSLog("inserted \(insertedAsset.localIdentifier)")
+				#endif
+				
+				for i: Int in 0..<self.phAssetItemList.count {
+					let phAssetItem: PHAssetItem = self.phAssetItemList[i]
+					let date1970: Date = Date(timeIntervalSince1970: 0)
+					
+					if (phAssetItem.phAsset.creationDate ?? date1970) <= (insertedAsset.creationDate ?? date1970) {
+						self.phAssetItemList.insert(PHAssetItem(phAsset: insertedAsset), at: i)
+						self.tableView.insertRows(at: IndexSet(integer: i), withAnimation: .slideDown)
+						
+						continue for_inserted
+					}
+				}
+				
+				self.phAssetItemList.append(PHAssetItem(phAsset: insertedAsset))
+				self.tableView.insertRows(at: IndexSet(integer: self.phAssetItemList.count - 1), withAnimation: .slideDown)
+			}
+			
+			// 変更された写真のAsset再取得
+			for_changed: for changedAsset: PHAsset in message.changeDetails.changedObjects {
+				#if DEBUG
+				//NSLog("changed \(changedAsset.localIdentifier)")
+				#endif
+				
+				for i: Int in 0..<self.phAssetItemList.count {
+					let phAssetItem: PHAssetItem = self.phAssetItemList[i]
+					
+					if phAssetItem.phAsset.localIdentifier == changedAsset.localIdentifier {
+						phAssetItem.phAsset = changedAsset // 変更されたassetを置き換え
+						phAssetItem.imageInvalid = true
+						self.tableView.reloadData(forRowIndexes: IndexSet(integer: i), columnIndexes: IndexSet(integer: 0))
+						
+						continue for_changed
+					}
+				}
+			}
+			
+			self.tableView.endUpdates()
+
+		}
 	}
 
 	override var representedObject: Any? {
@@ -195,81 +258,4 @@ extension ViewController: NSTableViewDelegate {
 		return nil
 	}
 	
-}
-
-extension ViewController {
- 
-	@objc func photoLibraryDidChange(notification: Notification) {
-		guard let userInfo = notification.userInfo else {
-			return
-		}
-		
-		guard let changeDetails = userInfo["changeDetails"] as? PHFetchResultChangeDetails<PHAsset> else {
-			return
-		}
-		
-		self.tableView.beginUpdates()
-		
-		// 削除された写真のAsset反映
-		for_removed: for removedAsset: PHAsset in changeDetails.removedObjects {
-			#if DEBUG
-			NSLog("removed \(removedAsset.localIdentifier)")
-			#endif
-			
-			for i: Int in 0..<self.phAssetItemList.count {
-				let phAssetItem: PHAssetItem = self.phAssetItemList[i]
-				
-				if phAssetItem.phAsset.localIdentifier == removedAsset.localIdentifier {
-					self.phAssetItemList.remove(at: i)
-					self.tableView.removeRows(at: IndexSet(integer: i), withAnimation: .slideUp)
-					
-					continue for_removed
-				}
-			}
-		}
-		
-		// 追加された写真のAsset反映
-		for_inserted: for insertedAsset: PHAsset in changeDetails.insertedObjects {
-			#if DEBUG
-			NSLog("inserted \(insertedAsset.localIdentifier)")
-			#endif
-			
-			for i: Int in 0..<self.phAssetItemList.count {
-				let phAssetItem: PHAssetItem = self.phAssetItemList[i]
-				let date1970: Date = Date(timeIntervalSince1970: 0)
-				
-				if (phAssetItem.phAsset.creationDate ?? date1970) <= (insertedAsset.creationDate ?? date1970) {
-					self.phAssetItemList.insert(PHAssetItem(phAsset: insertedAsset), at: i)
-					self.tableView.insertRows(at: IndexSet(integer: i), withAnimation: .slideDown)
-					
-					continue for_inserted
-				}
-			}
-			
-			self.phAssetItemList.append(PHAssetItem(phAsset: insertedAsset))
-			self.tableView.insertRows(at: IndexSet(integer: self.phAssetItemList.count - 1), withAnimation: .slideDown)
-		}
-		
-		// 変更された写真のAsset再取得
-		for_changed: for changedAsset: PHAsset in changeDetails.changedObjects {
-			#if DEBUG
-			//NSLog("changed \(changedAsset.localIdentifier)")
-			#endif
-			
-			for i: Int in 0..<self.phAssetItemList.count {
-				let phAssetItem: PHAssetItem = self.phAssetItemList[i]
-				
-				if phAssetItem.phAsset.localIdentifier == changedAsset.localIdentifier {
-					phAssetItem.phAsset = changedAsset // 変更されたassetを置き換え
-					phAssetItem.imageInvalid = true
-					self.tableView.reloadData(forRowIndexes: IndexSet(integer: i), columnIndexes: IndexSet(integer: 0))
-					
-					continue for_changed
-				}
-			}
-		}
-		
-		self.tableView.endUpdates()
-
-	}
 }

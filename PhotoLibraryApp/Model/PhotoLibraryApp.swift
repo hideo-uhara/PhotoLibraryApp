@@ -5,12 +5,19 @@
 import Photos
 import Cocoa
 
+struct ChangeDetailsMessage: NotificationCenter.MainActorMessage {
+	typealias Subject = AnyObject
+	
+	let changeDetails: PHFetchResultChangeDetails<PHAsset>
+	
+	init(changeDetails: PHFetchResultChangeDetails<PHAsset>) {
+		self.changeDetails = changeDetails
+	}
+}
+
 // MVCのモデル
 @MainActor class PhotoLibraryApp: NSObject, CommonProtocol {
 	static let shared: PhotoLibraryApp = PhotoLibraryApp()
-	
-	// 通知
-	static let PhotoLibraryDidChangeNotification: NSNotification.Name = NSNotification.Name(rawValue: "PhotoLibraryDidChangeNotification")
 	
 	var photoAssets: PHFetchResult<PHAsset>! = nil
 	
@@ -121,7 +128,7 @@ nonisolated extension PhotoLibraryApp: PHPhotoLibraryChangeObserver {
 			
 			self.photoAssets = changeDetails.fetchResultAfterChanges
 			
-			NotificationCenter.default.post(name: PhotoLibraryApp.PhotoLibraryDidChangeNotification, object: self, userInfo: ["changeDetails": changeDetails])
+			NotificationCenter.default.post(ChangeDetailsMessage(changeDetails: changeDetails), subject: self)
 		}
 	}
 	
