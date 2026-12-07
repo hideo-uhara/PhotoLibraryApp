@@ -55,7 +55,7 @@ class ViewController: NSViewController {
 	
 	isolated deinit {
 		#if DEBUG
-		//NSLog("[D]ViewController:deinit")
+		NSLog("[D]ViewController:deinit")
 		#endif
 	}
 	
@@ -76,7 +76,10 @@ class ViewController: NSViewController {
 		self.tableView.sizeToFit()
 		
 		// フォトライブラリ変更通知検知開始
-		self.changeDetailsToken = NotificationCenter.default.addObserver(for: ChangeDetailsMessage.self) { message in
+		self.changeDetailsToken = NotificationCenter.default.addObserver(for: ChangeDetailsMessage.self) { [weak self] message in
+			guard let self = self else {
+				return
+			}
 			
 			self.tableView.beginUpdates()
 			
