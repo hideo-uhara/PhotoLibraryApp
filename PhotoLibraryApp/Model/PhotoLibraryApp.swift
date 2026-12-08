@@ -25,6 +25,7 @@ struct ChangeDetailsMessage: NotificationCenter.MainActorMessage {
 	private override init() {
 	}
 	
+	// staticで保持しているのみなので呼ばれることはない
 	isolated deinit {
 		// 写真ライブラリの変更監視終了
 		PHPhotoLibrary.shared().unregisterChangeObserver(self)
